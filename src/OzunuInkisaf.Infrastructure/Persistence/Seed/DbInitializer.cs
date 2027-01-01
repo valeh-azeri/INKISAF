@@ -7,46 +7,59 @@ using OzunuInkisaf.Domain.Enums;
 namespace OzunuInkisaf.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// Runs once at startup (see Program.cs). Applies any pending EF Core
-/// migrations and guarantees exactly one Admin account exists with the
-/// username/password the project owner asked for: admin / admin.
+/// Runs at startup (see Program.cs). Applies any pending EF Core migrations
+/// and, if the database has no admin yet, creates the first one.
 ///
-/// IMPORTANT: this is a deliberately weak, well-known password meant only
-/// to get the app running for the first time. MustChangePassword is set to
-/// false here on purpose so the seeded login works immediately, but you
-/// should change this password (or the seed values below) before using
-/// this anywhere the app is reachable by more than your own team.
+/// The password comes from the "Seed:AdminPassword" setting (user secrets
+/// locally, the Seed__AdminPassword environment variable on a server) and is
+/// never stored in the code. Without a valid value no admin is created.
+/// Existing admin accounts are never changed.
 /// </summary>
 public static class DbInitializer
 {
+    public const string AdminPasswordKey = "Seed:AdminPassword";
     public const string SeedAdminUsername = "admin";
-    public const string SeedAdminPassword = "admin";
+    public const int MinAdminPasswordLength = 8;
 
-    public static async Task InitializeAsync(ApplicationDbContext db, IPasswordHasher passwordHasher, ILogger logger)
+    public static async Task InitializeAsync(
+        ApplicationDbContext db,
+        IPasswordHasher passwordHasher,
+        ILogger logger,
+        string? adminPassword)
     {
         await db.Database.MigrateAsync();
 
         var adminExists = await db.Users.AnyAsync(u => u.Role == UserRole.Admin);
-        if (!adminExists)
+        if (adminExists)
         {
-            var (hash, salt) = passwordHasher.HashPassword(SeedAdminPassword);
-
-            db.Users.Add(new User
-            {
-                FullName = "Administrator",
-                Username = SeedAdminUsername,
-                PasswordHash = hash,
-                PasswordSalt = salt,
-                Role = UserRole.Admin,
-                IsActive = true,
-                MustChangePassword = false,
-            });
-
-            await db.SaveChangesAsync();
-
-            logger.LogWarning(
-                "Seeded the first admin account — username '{Username}', password '{Password}'. Change this password immediately after first login in a real deployment.",
-                SeedAdminUsername, SeedAdminPassword);
+            return;
         }
+
+        if (string.IsNullOrWhiteSpace(adminPassword) || adminPassword.Length < MinAdminPasswordLength)
+        {
+            logger.LogError(
+                "No admin account exists and none was created: set '{Key}' to a password of at least {MinLength} characters and restart.",
+                AdminPasswordKey, MinAdminPasswordLength);
+            return;
+        }
+
+        var (hash, salt) = passwordHasher.HashPassword(adminPassword);
+
+        db.Users.Add(new User
+        {
+            FullName = "Administrator",
+            Username = SeedAdminUsername,
+            PasswordHash = hash,
+            PasswordSalt = salt,
+            Role = UserRole.Admin,
+            IsActive = true,
+            MustChangePassword = false,
+        });
+
+        await db.SaveChangesAsync();
+
+        logger.LogInformation(
+            "Created the first admin account '{Username}' with the password from '{Key}'.",
+            SeedAdminUsername, AdminPasswordKey);
     }
 }

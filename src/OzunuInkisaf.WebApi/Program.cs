@@ -114,7 +114,8 @@ using (var scope = app.Services.CreateScope())
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
 
-    await DbInitializer.InitializeAsync(db, passwordHasher, logger);
+    await DbInitializer.InitializeAsync(
+        db, passwordHasher, logger, app.Configuration[DbInitializer.AdminPasswordKey]);
 }
 
 // ---- Pipeline ----------------------------------------------------------

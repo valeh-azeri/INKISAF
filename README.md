@@ -45,7 +45,13 @@ clients/
 Requirements: the .NET 10 SDK, the .NET 8 runtime, and SQL Server or LocalDB.
 
 1. Check `ConnectionStrings:DefaultConnection` in `src/OzunuInkisaf.WebApi/appsettings.json`. It points to LocalDB by default.
-2. Start the API:
+2. Choose a password (at least 8 characters) for the first admin account:
+
+   ```
+   dotnet user-secrets set "Seed:AdminPassword" "<your password>" --project src/OzunuInkisaf.WebApi
+   ```
+
+3. Start the API:
 
    ```
    dotnet run --project src/OzunuInkisaf.WebApi
@@ -53,7 +59,7 @@ Requirements: the .NET 10 SDK, the .NET 8 runtime, and SQL Server or LocalDB.
 
 Migrations are applied at startup, so the database is created on the first run. Swagger UI is available at `https://localhost:7001/swagger`.
 
-If the database has no admin, the first run creates one for local development (see `DbInitializer.cs`). Change its password right after the first login.
+If the database has no admin, the first run creates the user `admin` with that password. Without the setting, no admin is created and the log explains why.
 
 ## Run the clients
 
@@ -72,6 +78,6 @@ The MAUI app needs the .NET MAUI workload, and iOS builds also need a Mac with X
 
 ## Before deploying
 
-- Change the seeded admin password.
+- Set `Seed__AdminPassword` as an environment variable for the first start. You can remove it once the admin exists.
 - Set your own `Jwt__Secret` as an environment variable. Do not use the development value.
 - Keep the production connection string in the server's configuration, not in the repository.
