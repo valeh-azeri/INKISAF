@@ -1,88 +1,77 @@
 # Özünü İnkişaf
 
-Dini oxu-izləmə tətbiqi: kitab/Quran PDF-lərinin idarəsi, xətim (Quran tamamlama) dövrələri, həftəlik dini çətələ (tally) və admin hesabatları.
+[![Build Android APK](https://github.com/valeh-azeri/INKISAF/actions/workflows/build-android.yml/badge.svg)](https://github.com/valeh-azeri/INKISAF/actions/workflows/build-android.yml)
+[![Deploy Web](https://github.com/valeh-azeri/INKISAF/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/valeh-azeri/INKISAF/actions/workflows/deploy-web.yml)
 
-## Arxitektura
+A religious reading tracker for groups: a PDF library, shared Quran completion cycles (khatim), duas, weekly checklists and admin reports. One ASP.NET Core API serves a mobile app and an installable web app (PWA).
 
-Clean Architecture, Code First (EF Core), MSSQL:
+## Features
+
+- **Library** – admins upload PDF books. The app remembers each reader's last page.
+- **Khatim** – a 30-part Quran cycle shared by the group. Members claim and complete parts, and a new cycle opens automatically when all 30 are done.
+- **Duas** – Arabic text, translation and transliteration, with an optional PDF.
+- **Weekly checklist** – admins publish weekly goals and members mark their progress day by day.
+- **Reports** – rankings by week, month, year or custom range, based on an append-only points log.
+- **User management** – admin and member roles with JWT authentication.
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| API | ASP.NET Core Web API (.NET 8), JWT, Swagger |
+| Data | Entity Framework Core 8 (Code First), SQL Server |
+| Mobile / desktop | .NET MAUI Blazor Hybrid (.NET 8) |
+| Web | Blazor WebAssembly PWA (.NET 10) |
+| CI/CD | GitHub Actions: Android APK release and GitHub Pages deployment |
+
+## Architecture
+
+The solution follows Clean Architecture:
 
 ```
 src/
-  OzunuInkisaf.Domain          — Entity-lər, enum-lar (heç bir asılılıq yoxdur)
-  OzunuInkisaf.Contracts       — API DTO-ları (MAUI client bunu referans edir, Domain-i yox)
-  OzunuInkisaf.Application     — Servis interfeys/implementasiyaları, biznes qaydaları
-  OzunuInkisaf.Infrastructure  — EF Core DbContext, konfiqurasiyalar, JWT, parol hashing, fayl saxlama
-  OzunuInkisaf.WebApi          — ASP.NET Core Web API (controller-lər, Program.cs)
+  OzunuInkisaf.Domain          Entities and enums, no dependencies
+  OzunuInkisaf.Contracts       DTOs shared by the API and the clients
+  OzunuInkisaf.Application     Business rules and services
+  OzunuInkisaf.Infrastructure  EF Core, migrations, JWT, password hashing, file storage
+  OzunuInkisaf.WebApi          Controllers and startup
 clients/
-  OzunuInkisaf.Maui            — .NET MAUI Blazor Hybrid tətbiqi (Windows / Android / iOS)
+  OzunuInkisaf.Maui            Mobile and desktop app
+  OzunuInkisaf.Web             Web app (PWA)
 ```
 
-Qeyd: mürəkkəb kitabxana asılılıqlarından (MediatR, AutoMapper, FluentValidation) qəsdən imtina edilib — sadə servis-interfeys nümunəsi istifadə olunub ki, kod bazası sadə və oxunaqlı qalsın.
+## Run the API locally
 
-## ÖNƏMLİ — bu kod compiler yoxlamasından keçməyib
+Requirements: the .NET 10 SDK, the .NET 8 runtime, and SQL Server or LocalDB.
 
-Bu layihə tam əl ilə yazılıb, sıfırdan Clean Architecture struktur olaraq. Kodu yazan mühitdə (bu sessiyada) `dotnet` SDK quraşdırıla bilmədi (şəbəkə məhdudiyyəti səbəbindən), ona görə **heç bir fayl `dotnet build` ilə yoxlanılmayıb**. Böyük ehtimalla kod düzgündür (bütün layihələr, using-lər, tip adları diqqətlə yoxlanılıb), amma Visual Studio-da açıb ilk dəfə build edəndə kiçik compile xətaları (məsələn unudulmuş using, kiçik tip uyğunsuzluğu) çıxa bilər. Bu normaldır — VS-in "Error List" paneli onları göstərəcək və adətən 1-2 sətirlik düzəlişlərdir.
+1. Check `ConnectionStrings:DefaultConnection` in `src/OzunuInkisaf.WebApi/appsettings.json`. It points to LocalDB by default.
+2. Start the API:
 
-## Tələb olunan alətlər
-
-- Visual Studio 2022 (17.8+) — ".NET Multi-platform App UI development" və "ASP.NET and web development" workload-ları ilə
-- .NET 8 SDK
-- SQL Server (LocalDB kifayətdir — Visual Studio ilə birlikdə gəlir)
-- Android build üçün: Android SDK (Visual Studio MAUI workload-u ilə birlikdə gəlir)
-- iOS/MacCatalyst build üçün: **macOS + Xcode lazımdır** (Windows-dan uzaqdan "Pair to Mac" ilə, ya da birbaşa Mac-də). Bu, .NET MAUI-nin özünün məhdudiyyətidir — heç bir alət bunu dəyişə bilməz. Əgər iOS-a ehtiyacınız yalnız "ekrana əlavə et" səviyyəsindədirsə, Windows/Android build-lərini bitirib API-ni bir serverə qoyduqdan sonra, istifadəçilər iOS Safari-də API-yə bağlı sadə bir veb-səhifə üzərindən də sistemə "Add to Home Screen" edə bilər — amma tam MAUI tətbiqi kimi deyil, ayrıca bir addımdır.
-
-## Backend-i işə salmaq
-
-1. `OzunuInkisaf.sln` faylını Visual Studio-da açın.
-2. `src/OzunuInkisaf.WebApi/appsettings.json`-dakı `ConnectionStrings:DefaultConnection` sətrini öz SQL Server-inizə uyğun tənzimləyin (default LocalDB-yə işarələyir, adətən dəyişməyə ehtiyac olmur).
-3. Package Manager Console-da (Default Project: **OzunuInkisaf.Infrastructure**):
-   ```powershell
-   Add-Migration InitialCreate -StartupProject OzunuInkisaf.WebApi
-   Update-Database -StartupProject OzunuInkisaf.WebApi
    ```
-   (Yaxud terminal-dan, `src/OzunuInkisaf.WebApi` qovluğundan: `dotnet ef migrations add InitialCreate --project ../OzunuInkisaf.Infrastructure --startup-project .` və ardınca `dotnet ef database update --project ../OzunuInkisaf.Infrastructure --startup-project .`)
-4. `OzunuInkisaf.WebApi`-ni "Startup Project" seçib F5 ilə işə salın. Swagger UI `https://localhost:7001/swagger` (və ya VS-in göstərdiyi port) ünvanında açılacaq.
-5. Tətbiq ilk dəfə açılanda avtomatik olaraq **admin / admin** hesabı yaradılır (bax: `Infrastructure/Persistence/Seed/DbInitializer.cs`). **Real istifadəyə verməzdən əvvəl bu şifrəni admin profilindən dəyişdirin.**
+   dotnet run --project src/OzunuInkisaf.WebApi
+   ```
 
-## MAUI client-i işə salmaq
+Migrations are applied at startup, so the database is created on the first run. Swagger UI is available at `https://localhost:7001/swagger`.
 
-1. `clients/OzunuInkisaf.Maui/Services/ApiSettings.cs` faylında `BaseUrl`-i backend-inizin ünvanına uyğunlaşdırın:
-   - Windows-da yerli test: `https://localhost:7001/`
-   - Android emulyatorunda test: `https://10.0.2.2:7001/` (artıq default olaraq belədir)
-   - Real cihaz və ya production: serverin öz domeni/IP-si (məsələn Azure App Service ünvanı)
-2. Solution Explorer-də `OzunuInkisaf.Maui`-ni sağ-klikləyib "Set as Startup Project" edin, hədəf platformanı seçin (Windows Machine / Android Emulator) və F5.
-3. Giriş ekranında `admin` / `admin` ilə daxil olub admin panelinə keçə bilərsiniz, ya da admin panelindən yeni adi istifadəçilər yaradıb onlarla test edə bilərsiniz.
+If the database has no admin, the first run creates one for local development (see `DbInitializer.cs`). Change its password right after the first login.
 
-> **Qeyd — localhost və HTTPS sertifikatı:** Android emulyatoru və fiziki cihazlar development sertifikatına etibar etmədiyi üçün ilk testlərdə bağlantı xətası ala bilərsiniz. Ən sadə həll development zamanı `launchSettings.json`-da HTTP profilini istifadə etmək, ya da `dotnet dev-certs https --trust` icra etməkdir. Production-da real domain + real sertifikat istifadə edəcəyiniz üçün bu məhdudiyyət aradan qalxır.
+## Run the clients
 
-## Funksionallıq xülasəsi
+Both clients use the hosted API by default. To use a local API, change the address in:
 
-- **Kitablar/Quran**: Admin PDF yükləyir (tək və ya bir-bir təkrarlanan sorğularla toplu), istifadəçi açıb oxuyur, mövqe (səhifə) avtomatik yadda saxlanılır və növbəti dəfə oradan davam edir.
-- **Xətim**: 30 cüzdən ibarət dövrə. İstifadəçilər boş cüzü götürüb tamamlayır. Bütün 30 cüz bitəndə sistem avtomatik yeni dövrə açır (`KhatimCycle` + `JuzClaim` cədvəlləri). Admin "Xətim idarəetməsi" səhifəsində indiyə qədər neçə dövrün bitdiyini və hazırkı dövrün vəziyyətini görür.
-- **Dualar**: Admin istənilən vaxt oxumaq üçün dua mətnləri (ərəbcə + tərcümə + transliterasiya) əlavə edir, istifadəçi kateqoriyaya görə axtarıb oxuyur.
-- **Çətələ**: Admin həftəlik bəndlər (gündəlik Quran, oruc günləri, təhəccüd və s.) təyin edib yayımlayır; hər istifadəçi öz vəziyyətini gün-gün işarələyir; toplama tarixinədək davam edir. Ballar `PointsTransaction` jurnalına yazılır (heç vaxt silinmir/üzərinə yazılmır — bu, hesabatların istənilən vaxt üçün dəqiq hesablanmasını təmin edir).
-- **Hesabatlar**: Admin həftəlik/aylıq/illik/xüsusi aralıqda, seçdiyi kateqoriyalara (kitab oxuma, xətim, çətələ) görə reytinq görür və qalib elan edə bilər.
+- **Web:** `clients/OzunuInkisaf.Web/Program.cs`
+- **MAUI:** `clients/OzunuInkisaf.Maui/Services/ApiSettings.cs` (the Android emulator reaches the host machine at `10.0.2.2`)
 
-## Admin hesabı
+Start the web app:
 
 ```
-İstifadəçi adı: admin
-Şifrə: admin
+dotnet run --project clients/OzunuInkisaf.Web
 ```
 
-Bu, layihə sahibinin açıq tələbi ilə seed edilib. **Production-a keçməzdən əvvəl mütləq dəyişdirin** — admin panelindən "Profil → Şifrəni dəyiş" ilə, ya da verilənlər bazasında `Users` cədvəlindəki admin sətrini yeniləyərək.
+The MAUI app needs the .NET MAUI workload, and iOS builds also need a Mac with Xcode. A ready-made APK is on the [Releases](https://github.com/valeh-azeri/INKISAF/releases) page.
 
-## Production-a keçid (Azure və ya başqa server)
+## Before deploying
 
-Bu sessiyada Azure/GitHub-a birbaşa yükləmə mümkün olmadı (bu mühitin şəbəkə/icazə məhdudiyyətləri səbəbindən). Tam kod sizə fayl olaraq təhvil verilib. Tövsiyə olunan yol:
-
-1. **Backend (`OzunuInkisaf.WebApi`)**: Visual Studio-da layihəyə sağ-klikləyib **Publish → Azure → Azure App Service** seçin (yeni App Service yaradın və ya mövcud birini seçin). SQL Server üçün Azure SQL Database yaradıb `appsettings.json`-dakı connection string-i (Azure Portal-da "Connection strings" bölməsindən götürərək) Azure App Service-in "Configuration → Connection strings" hissəsinə əlavə edin (koda yazmaq əvəzinə).
-2. **JWT `Secret`**: `appsettings.json`-dakı development açarını **mütləq** dəyişdirin — Azure App Service-in "Configuration → Application settings" bölməsində `Jwt__Secret` adlı ətraf mühit dəyişəni kimi əlavə edin (kod içində saxlamayın).
-3. **MAUI client**: `ApiSettings.BaseUrl`-i production App Service ünvanına yönləndirib, Windows üçün MSIX paketləyin (Publish → Windows), Android üçün imzalanmış APK/AAB yaradın (Publish → Android), iOS üçün isə (yuxarıda qeyd olunduğu kimi) Mac + Xcode ilə App Store-a və ya TestFlight-a yükləyin.
-4. **GitHub**: Kod öz kompüterinizdə hazır git repository-dədir (`git log` ilə commit tarixçəsini görə bilərsiniz). `git remote -v` ilə mövcud remote-u yoxlayıb, öz GitHub hesabınızdan `git push -u origin main` etməklə repo-ya yükləyə bilərsiniz. İstəsəniz, bundan sonra GitHub Actions ilə Azure-a avtomatik deploy (CI/CD) üçün ayrıca bir `azure-webapps-deploy` workflow faylı da hazırlaya bilərəm — bunun üçün mənə xəbər verin.
-
-## Bilinməyən/görülməli işlər
-
-- EF Core migration-ları hələ generasiya edilməyib (yuxarıdakı `Add-Migration` addımı ilk dəfə sizin tərəfinizdən işə salınmalıdır).
-- MAUI client-də PDF, cihazın öz default PDF oxucusu ilə açılır (fayl yükləyib `Launcher.OpenAsync` ilə). Tam in-app PDF render (səhifə-səhifə, tətbiq daxilində) istəsəniz, bu, ayrıca bir təkmilləşdirmə kimi əlavə oluna bilər (məsələn PDF.js-i wwwroot-a inteqrasiya etməklə).
-- İstifadəçi profilində ümumi bal göstərilmir (hazırda bu, yalnız admin hesabatlarında mövcuddur) — istəsəniz "mənim balım" üçün ayrıca, admin olmayan bir endpoint əlavə edə bilərəm.
+- Change the seeded admin password.
+- Set your own `Jwt__Secret` as an environment variable. Do not use the development value.
+- Keep the production connection string in the server's configuration, not in the repository.
